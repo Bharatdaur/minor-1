@@ -1,0 +1,94 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #12302b;
+  --color-ink-soft: #3d5a53;
+  --color-sky: #cfe6ea;
+  --color-sky-deep: #a9d0d7;
+  --color-paper: #f6f8f3;
+  --color-line: #cdd8ce;
+  --color-leaf: #3f8f4f;
+  --color-leaf-deep: #256339;
+  --color-soil: #b4572e;
+  --color-soil-deep: #7a3a20;
+  --color-rock: #463a37;
+  --color-marigold: #f2a71b;
+  --color-night: #16324a;
+  --color-night-deep: #0c2033;
+  --color-danger: #9b2c1f;
+  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Instrument Sans Variable', system-ui, sans-serif;
+}
+
+@layer base {
+  html { background: var(--color-paper); color: var(--color-ink); -webkit-text-size-adjust: 100%; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  body { font-family: var(--font-sans); line-height: 1.6; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, label, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; border-radius: 4px; }
+  .on-dark :focus-visible { outline-color: var(--color-white); }
+}
+
+@utility wrap { width: min(100% - 2.5rem, 76rem); margin-inline: auto; }
+
+@utility btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.6rem 1.4rem;
+  border-radius: 0.75rem; background: var(--color-ink); color: var(--color-white); font-weight: 600;
+  &:hover { background: var(--color-leaf-deep); }
+  &:active { transform: translateY(1px); }
+  &:disabled { opacity: 0.65; }
+}
+
+@utility btn-quiet {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.6rem 1.4rem;
+  border-radius: 0.75rem; border: 2px solid var(--color-ink); font-weight: 600;
+  &:hover { background: var(--color-ink); color: var(--color-white); }
+}
+
+@utility btn-sun {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.6rem 1.4rem;
+  border-radius: 0.75rem; background: var(--color-marigold); color: var(--color-ink); font-weight: 700;
+  &:hover { background: var(--color-white); }
+}
+
+@utility field {
+  width: 100%; min-height: 3rem; padding: 0.6rem 0.9rem; border-radius: 0.6rem;
+  border: 1.5px solid var(--color-ink-soft); background: var(--color-white);
+  &[aria-invalid='true'] { border-color: var(--color-danger); }
+}
+
+/* Eco Points slider: a strip of ground that turns from soil to grass. */
+.points-slider {
+  appearance: none; width: 100%; height: 2.75rem; background: transparent; display: block; touch-action: pan-y;
+  --track: linear-gradient(to right, var(--color-leaf) var(--fill), var(--color-soil) var(--fill));
+}
+.points-slider::-webkit-slider-runnable-track { height: 0.75rem; border-radius: 1rem; background: var(--track); }
+.points-slider::-moz-range-track { height: 0.75rem; border-radius: 1rem; background: var(--track); }
+.points-slider::-webkit-slider-thumb {
+  appearance: none; width: 2rem; height: 2rem; margin-top: -0.625rem; border-radius: 50%;
+  background: var(--color-white); border: 5px solid var(--color-ink); cursor: grab;
+}
+.points-slider::-moz-range-thumb {
+  width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--color-white); border: 5px solid var(--color-ink); cursor: grab;
+}
+.points-slider:focus-visible { outline-offset: 2px; border-radius: 1rem; }
+
+.stars {
+  background-image:
+    radial-gradient(1.5px 1.5px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 15%, #fff, transparent),
+    radial-gradient(2px 2px at 45% 62%, #dfeaf2, transparent), radial-gradient(1px 1px at 88% 48%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 8% 78%, #dfeaf2, transparent), radial-gradient(1px 1px at 60% 88%, #fff, transparent);
+  background-size: 310px 270px;
+}
+
+.skeleton { background: var(--color-line); border-radius: 0.4rem; animation: pulse 1.4s ease-in-out infinite alternate; }
+@keyframes pulse { to { opacity: 0.45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

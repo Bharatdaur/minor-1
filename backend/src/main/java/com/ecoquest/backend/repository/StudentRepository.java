@@ -1,9 +1,15 @@
 package com.ecoquest.backend.repository;
 
 import com.ecoquest.backend.entity.Student;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -46,4 +52,22 @@ public interface StudentRepository extends JpaRepository<Student, String> {
      */
     @org.springframework.data.jpa.repository.Query("SELECT COUNT(s) > 0 FROM Student s WHERE s.scholar_no = :scholarNo")
     boolean existsByScholarNo(@org.springframework.data.repository.query.Param("scholarNo") String scholarNo);
+
+    /** Adds points in the database itself, so two awards at once both count. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Student s SET s.ecopoints = s.ecopoints + :points, s.streak = s.streak + 1 WHERE s.email = :email")
+    void award(@Param("email") String email, @Param("points") int points);
+
+    @Query("SELECT s FROM Student s WHERE s.ecopoints > 0 ORDER BY s.ecopoints DESC, s.name ASC, s.email ASC")
+    List<Student> findLeaders(Pageable pageable);
+
+    @Query("SELECT COUNT(s) FROM Student s WHERE s.ecopoints > :points")
+    long countAhead(@Param("points") int points);
+
+    @Query("""
+            SELECT s FROM Student s
+            WHERE LOWER(s.name) LIKE :pattern ESCAPE '!' OR LOWER(s.email) LIKE :pattern ESCAPE '!' OR LOWER(s.scholar_no) LIKE :pattern ESCAPE '!'
+            ORDER BY s.name ASC, s.email ASC
+            """)
+    Page<Student> search(@Param("pattern") String pattern, Pageable pageable);
 }

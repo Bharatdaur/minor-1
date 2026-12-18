@@ -1,4 +1,5 @@
 import type { ZodMiniType } from 'zod/mini'
+import * as z from 'zod/mini'
 import { loginSchema } from './schemas'
 import { sessionFromToken, sessionStore, type AccountType } from './session'
 
@@ -88,7 +89,39 @@ export async function request<T>(path: string, schema: ZodMiniType<T>, options: 
   return unwrap(result, schema)
 }
 
+const PENDING_LOGOUT = 'ecoquest_logout'
+const flag = {
+  get: () => { try { return localStorage.getItem(PENDING_LOGOUT) !== null } catch { return false } },
+  set: (on: boolean) => {
+    try {
+      if (on) localStorage.setItem(PENDING_LOGOUT, '1')
+      else localStorage.removeItem(PENDING_LOGOUT)
+    } catch { /* storage blocked: an offline logout is then not repeated */ }
+  },
+}
+let ending: Promise<void> | null = null
+
+function endServerSession() {
+  ending ??= request('/logout', z.object({ message: z.string() }), { method: 'POST', timeout: 20_000 })
+    .then(() => flag.set(false), () => { /* offline or asleep: repeated on the next visit */ })
+    .finally(() => { ending = null })
+  return ending
+}
+
+/** Signs out here at once, and ends the session on the server so the cookie stops working. */
+export function logout() {
+  sessionStore.clear()
+  flag.set(true)
+  return endServerSession()
+}
+
+/** Repeats a logout that could not reach the server last time. */
+export const finishLogout = () => (flag.get() ? endServerSession() : Promise.resolve())
+
 export async function login(accountType: AccountType, credentials: { email: string; password: string }) {
+  // A late logout reply would remove the cookie this login is about to receive.
+  await finishLogout()
   const { access_token } = await request(`/${accountType}/login`, loginSchema, { method: 'POST', body: credentials })
+  flag.set(false)
   sessionStore.signIn(access_token)
 }

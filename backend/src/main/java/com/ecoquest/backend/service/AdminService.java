@@ -3,6 +3,7 @@ package com.ecoquest.backend.service;
 import com.ecoquest.backend.dto.AdminAccountRequest;
 import com.ecoquest.backend.dto.StudentAccountRequest;
 import com.ecoquest.backend.dto.TeacherAccountRequest;
+import com.ecoquest.backend.entity.AccountType;
 import com.ecoquest.backend.entity.Admin;
 import com.ecoquest.backend.entity.AdminRole;
 import com.ecoquest.backend.entity.Student;
@@ -11,7 +12,11 @@ import com.ecoquest.backend.repository.AdminRepository;
 import com.ecoquest.backend.repository.StudentRepository;
 import com.ecoquest.backend.repository.TeacherRepository;
 import com.ecoquest.backend.security.AuthHelper;
+import com.ecoquest.backend.security.SessionService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * AdminService – RBAC-protected account management operations for Admin users.
@@ -38,6 +44,7 @@ public class AdminService {
     private final TeacherRepository teacherRepository;
     private final StudentRepository studentRepository;
     private final PasswordEncoder passwordEncoder;
+    private final SessionService sessionService;
 
     // ==================== ADMIN MANAGEMENT ====================
 
@@ -101,6 +108,7 @@ public class AdminService {
         }
         if (!AuthHelper.isBlank(request.getPassword())) {
             admin.setPassword(passwordEncoder.encode(request.getPassword()));
+            sessionService.endAll(AccountType.admin, admin.getEmail());
         }
         if (!AuthHelper.isBlank(request.getRole())) {
             AdminRole role = parseAdminRole(request.getRole());
@@ -174,6 +182,7 @@ public class AdminService {
         }
         if (!AuthHelper.isBlank(request.getPassword())) {
             teacher.setPassword(passwordEncoder.encode(request.getPassword()));
+            sessionService.endAll(AccountType.teacher, teacher.getEmail());
         }
 
         Teacher updated = teacherRepository.save(teacher);
@@ -246,6 +255,7 @@ public class AdminService {
         }
         if (!AuthHelper.isBlank(request.getPassword())) {
             student.setPassword(passwordEncoder.encode(request.getPassword()));
+            sessionService.endAll(AccountType.student, student.getEmail());
         }
         if (!AuthHelper.isBlank(request.getScholar_no())) {
             String newScholarNo = request.getScholar_no().trim();
@@ -269,6 +279,60 @@ public class AdminService {
         body.put("name", updated.getName());
         body.put("scholar_no", updated.getScholar_no());
         return ResponseEntity.ok(body);
+    }
+
+    // ==================== LISTS ====================
+
+    private static final int PAGE_SIZE = 20;
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<Map<String, Object>> listStudents(String query, int page) {
+        return list(studentRepository::search, query, page, student -> {
+            Map<String, Object> item = person(student.getEmail(), student.getName());
+            item.put("scholar_no", student.getScholar_no());
+            item.put("ecopoints", student.getEcopoints());
+            item.put("streak", student.getStreak());
+            return item;
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<Map<String, Object>> listTeachers(String query, int page) {
+        return list(teacherRepository::search, query, page, teacher -> person(teacher.getEmail(), teacher.getName()));
+    }
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<Map<String, Object>> listAdmins(String query, int page) {
+        return list(adminRepository::search, query, page, admin -> {
+            Map<String, Object> item = person(admin.getEmail(), admin.getName());
+            item.put("role", admin.getRole().name());
+            return item;
+        });
+    }
+
+    private interface Search<T> {
+        Page<T> run(String pattern, Pageable pageable);
+    }
+
+    private <T> ResponseEntity<Map<String, Object>> list(Search<T> search, String query, int page, Function<T, Map<String, Object>> toItem) {
+        if (page < 0) {
+            return AuthHelper.errorResponse(HttpStatus.BAD_REQUEST, "Invalid page parameter.");
+        }
+        // Typed % and _ are ordinary characters, not wildcards.
+        String text = query == null ? "" : query.trim().toLowerCase().replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        Page<T> found = search.run("%" + text + "%", PageRequest.of(page, PAGE_SIZE));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("items", found.getContent().stream().map(toItem).toList());
+        body.put("total", found.getTotalElements());
+        body.put("hasmore", found.hasNext());
+        return ResponseEntity.ok(body);
+    }
+
+    private Map<String, Object> person(String email, String name) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("email", email);
+        item.put("name", name);
+        return item;
     }
 
     private AdminRole parseAdminRole(String rawRole) {

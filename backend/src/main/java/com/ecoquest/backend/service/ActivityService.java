@@ -6,6 +6,8 @@ import com.ecoquest.backend.security.AuthHelper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -65,7 +67,7 @@ public class ActivityService {
             item.put("activity_id", activity.getActivity_id());
             item.put("slug", activity.getSlug());
             item.put("type", activity.getType().name());
-            item.put("author", activity.getAuthor().getEmail());
+            item.put("author_name", activity.getAuthor().getName());
             item.put("title", activity.getTitle());
             item.put("description", activity.getDescription());
             activitySummaries.add(item);
@@ -97,25 +99,50 @@ public class ActivityService {
             return AuthHelper.errorResponse(HttpStatus.NOT_FOUND, "Activity not found.");
         }
 
-        return ResponseEntity.ok(toFullActivityMap(activityOpt.get()));
+        return ResponseEntity.ok(toPublicMap(activityOpt.get()));
     }
 
-    /**
-     * Converts an Activity entity into its JSON representation with parsed JSONB fields.
-     */
+    /** What anyone may see: no right answers, no student work, and the teacher's name instead of their email. */
+    private Map<String, Object> toPublicMap(Activity activity) {
+        Map<String, Object> map = toFullActivityMap(activity);
+        if (map.get("quiz") instanceof ObjectNode quiz) {
+            quiz.path("questions").forEach(question -> {
+                if (question instanceof ObjectNode fields) {
+                    fields.remove("ans");
+                }
+            });
+        }
+        return map;
+    }
+
+    /** Everything about an activity except student work. Only for its own teacher. */
     public Map<String, Object> toFullActivityMap(Activity activity) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("activity_id", activity.getActivity_id());
         map.put("type", activity.getType().name());
-        map.put("author", activity.getAuthor().getEmail());
+        map.put("author_name", activity.getAuthor().getName());
         map.put("title", activity.getTitle());
         map.put("description", activity.getDescription());
         map.put("content", activity.getContent());
         map.put("slug", activity.getSlug());
         map.put("quiz", parseJsonSafely(activity.getQuiz()));
-        map.put("evidences", parseJsonOrEmptyArray(activity.getEvidences()));
+        map.put("evidences", promptsOnly(activity.getEvidences()));
         map.put("submissions", activity.getSubmissions());
         return map;
+    }
+
+    /** Older activities still hold student work next to the teacher's prompts. It must never leave the server. */
+    private ArrayNode promptsOnly(String rawJson) {
+        ArrayNode prompts = objectMapper.createArrayNode();
+        JsonNode stored = parseJsonSafely(rawJson);
+        if (stored != null && stored.isArray()) {
+            stored.forEach(item -> {
+                if (!item.has("student_email")) {
+                    prompts.add(item);
+                }
+            });
+        }
+        return prompts;
     }
 
     private JsonNode parseJsonSafely(String rawJson) {
@@ -127,10 +154,5 @@ public class ActivityService {
         } catch (JsonProcessingException ex) {
             return null;
         }
-    }
-
-    private JsonNode parseJsonOrEmptyArray(String rawJson) {
-        JsonNode node = parseJsonSafely(rawJson);
-        return node != null ? node : objectMapper.createArrayNode();
     }
 }

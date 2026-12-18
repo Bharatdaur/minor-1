@@ -10,6 +10,8 @@ const DashboardPage = lazy(() => import('./features/student/DashboardPage'))
 const QuizPage = lazy(() => import('./features/student/QuizPage'))
 const TeacherPage = lazy(() => import('./features/teacher/TeacherPage'))
 const NewActivityPage = lazy(() => import('./features/teacher/NewActivityPage'))
+const EditActivityPage = lazy(() => import('./features/teacher/EditActivityPage'))
+const LeaderboardPage = lazy(() => import('./features/leaderboard/LeaderboardPage'))
 const SubmissionsPage = lazy(() => import('./features/teacher/SubmissionsPage'))
 const AdminPage = lazy(() => import('./features/admin/AdminPage'))
 const LoginPage = lazy(() => import('./features/auth/LoginPage'))
@@ -33,6 +35,8 @@ export const App = () => (
       <Route path="teacher" element={<RequireRole type="teacher"><TeacherPage /></RequireRole>} />
       <Route path="teacher/new" element={<RequireRole type="teacher"><NewActivityPage /></RequireRole>} />
       <Route path="teacher/activities/:slug" element={<RequireRole type="teacher"><SubmissionsPage /></RequireRole>} />
+      <Route path="teacher/activities/:slug/edit" element={<RequireRole type="teacher"><EditActivityPage /></RequireRole>} />
+      <Route path="leaderboard" element={<RequireRole><LeaderboardPage /></RequireRole>} />
       <Route path="admin" element={<RequireRole type="admin"><AdminPage /></RequireRole>} />
       <Route path="login" element={<LoginPage />} />
       <Route path="*" element={<NotFound />} />

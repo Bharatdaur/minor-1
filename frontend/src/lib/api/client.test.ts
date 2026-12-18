@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as z from 'zod/mini'
-import { login, refreshSession, request } from './client'
+import { finishLogout, login, logout, refreshSession, request } from './client'
 import { sessionStore } from './session'
 
 const jwt = (claims: object) => `h.${btoa(JSON.stringify(claims)).replace(/=+$/, '')}.s`
@@ -64,4 +64,24 @@ test('a wrong password shows the backend message without trying a refresh', asyn
   fetchMock.mockResolvedValue(reply(401, { error: 'Invalid email or password.' }))
   await expect(login('student', { email: 'a', password: 'b' })).rejects.toThrow('Invalid email or password.')
   expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+test('logging out ends the session on the server', async () => {
+  sessionStore.signIn(student(1))
+  fetchMock.mockResolvedValue(reply(200, { message: 'Logged out' }))
+  const done = logout()
+  expect(sessionStore.get()).toBeNull()
+  await done
+  expect(fetchMock.mock.calls.map(([url, init]) => `${init.method} ${url}`)).toEqual(['POST /api/logout'])
+  await finishLogout()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+test('a logout that could not reach the server is repeated before the next login', async () => {
+  fetchMock.mockRejectedValueOnce(new TypeError('network'))
+  await logout()
+  fetchMock.mockImplementation(async (url) => (url.endsWith('/logout') ? reply(200, { message: 'ok' }) : reply(200, { access_token: student(1) })))
+  await login('student', { email: 'a', password: 'b' })
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/logout', '/api/logout', '/api/student/login'])
+  expect(sessionStore.get()?.email).toBe('s@x.in')
 })

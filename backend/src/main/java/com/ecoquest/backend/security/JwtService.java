@@ -11,7 +11,6 @@ import javax.crypto.SecretKey;
 import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * JwtService – JWT token generation and validation.
@@ -102,9 +101,9 @@ public class JwtService {
      * The same method is used for all three account types;
      * the subject is the account email.
      */
-    public String generateRefreshToken(String email) {
+    public String generateRefreshToken(String email, String id) {
         return Jwts.builder()
-                .id(UUID.randomUUID().toString())   // unique token ID for rotation
+                .id(id)   // matches a refresh_tokens record
                 .subject(email)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + refreshTokenExpiration))

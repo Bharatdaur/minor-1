@@ -1,10 +1,11 @@
 package com.ecoquest.backend.service;
 
+import com.ecoquest.backend.entity.AccountType;
 import com.ecoquest.backend.entity.Student;
 import com.ecoquest.backend.repository.StudentRepository;
-import com.ecoquest.backend.security.AuthCookieManager;
 import com.ecoquest.backend.security.AuthHelper;
 import com.ecoquest.backend.security.JwtService;
+import com.ecoquest.backend.security.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,7 @@ public class StudentAuthService {
     private final StudentRepository studentRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final AuthCookieManager authCookieManager;
+    private final SessionService sessionService;
 
     /**
      * Authenticates a student and issues an access token + HTTP-only refresh cookie.
@@ -50,9 +51,8 @@ public class StudentAuthService {
 
         Student student = studentOpt.get();
         String accessToken = jwtService.generateStudentAccessToken(email, student.getScholar_no());
-        String refreshToken = jwtService.generateRefreshToken(email);
 
-        authCookieManager.setRefreshCookie(response, refreshToken);
+        sessionService.start(AccountType.student, email, response);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", "Login Successful");
@@ -66,26 +66,16 @@ public class StudentAuthService {
     public ResponseEntity<Map<String, Object>> refresh(
             HttpServletRequest request, HttpServletResponse response) {
 
-        String refreshToken = AuthHelper.extractRefreshCookie(request);
-        if (refreshToken == null) {
-            return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Refresh token not found.");
-        }
-
-        if (!jwtService.isTokenValid(refreshToken)) {
-            return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Invalid or expired refresh token.");
-        }
-
-        String email = jwtService.extractEmail(refreshToken);
+        String email = sessionService.renew(AccountType.student, request, response);
         Optional<Student> studentOpt = studentRepository.findByEmail(email);
         if (studentOpt.isEmpty()) {
+            sessionService.end(request, response);
             return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Student account not found.");
         }
 
         Student student = studentOpt.get();
         String newAccessToken = jwtService.generateStudentAccessToken(email, student.getScholar_no());
-        String newRefreshToken = jwtService.generateRefreshToken(email);
 
-        authCookieManager.setRefreshCookie(response, newRefreshToken);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", "Login Successful");

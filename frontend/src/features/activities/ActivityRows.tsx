@@ -1,14 +1,14 @@
 import { Link } from 'react-router'
-import type { ActivitySummary } from '../../lib/api/schemas'
+import type { ActivitySummary, HistoryItem } from '../../lib/api/schemas'
 import { POINTS } from '../progress/levels'
 import { TYPE_LABEL } from './queries'
 
-export function ActivityRows({ activities, finished }: { activities: ActivitySummary[]; finished?: ReadonlySet<string> }) {
+export function ActivityRows({ activities, history }: { activities: ActivitySummary[]; history?: ReadonlyMap<string, HistoryItem> }) {
   return (
     <ul className="border-t border-line">
       {activities.map((activity) => {
         const lesson = activity.type === 'Learning'
-        const done = finished?.has(activity.slug)
+        const status = history?.get(activity.slug)?.status
         return (
           <li key={activity.activity_id} className="border-b border-line">
             <Link
@@ -22,7 +22,9 @@ export function ActivityRows({ activities, finished }: { activities: ActivitySum
                 <span className="block font-display text-xl font-bold break-words underline-offset-4 group-hover:underline sm:text-2xl">{activity.title}</span>
                 <span className="block break-words text-ink-soft">{activity.description}</span>
               </span>
-              {done ? (
+              {status === 'pending' ? <span className="max-w-24 text-right font-semibold">With your teacher</span>
+              : status === 'rejected' ? <span className="max-w-24 text-right font-semibold text-danger">Needs a change</span>
+              : status === 'approved' ? (
                 <span className="flex items-center gap-1.5 font-semibold text-leaf-deep">
                   <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 fill-none stroke-current stroke-[2.5]"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
                   Done

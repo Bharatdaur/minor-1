@@ -3,55 +3,83 @@ import { expect, test as base, type Page } from '@playwright/test'
 
 const ME = 't@x.in'
 const jwt = (claims: object) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`
-type Activity = Record<string, unknown> & { slug: string; author: string; title: string }
+type Status = 'pending' | 'approved' | 'rejected'
+type Activity = { slug: string; title: string; type: string; description: string; content: string; quiz: null | { duration?: number; questions: Record<string, string>[] }; evidences: { evidence: string }[] }
+type Work = { submission_id: number; slug: string; student_name: string; scholar_no: string; evidence: string | string[]; correct: number | null; status: Status; feedback: string | null; points_awarded: number; submitted_at: string | null }
 
 class Backend {
   role = 'admin'
   sent: { method: string; path: string; body: Record<string, unknown> }[] = []
+  logouts = 0
   fault: 'none' | 'lose-reply' | 'drop' = 'none'
-  emails = new Set(['taken@x.in'])
-  activities: Activity[] = Array.from({ length: 13 }, (_, i) => ({
-    activity_id: i + 1, slug: `act-${i + 1}`, type: i === 11 ? 'Learning' : 'Challange', author: i >= 11 ? ME : 'other@x.in',
-    title: `Activity ${i + 1}`, description: 'About it', content: 'Text', submissions: i >= 11 ? 2 : 0,
-    quiz: i === 11 ? { title: 'Q', questions: [{ title: 'First?', A: 'a', B: 'b', C: 'c', D: 'd', ans: 'B' }, { title: 'Second?', A: 'a', B: 'b', C: 'c', D: 'd', ans: 'C' }] } : null,
-    evidences: i === 11
-      ? [{ evidence_type: 'quiz', evidence: ['B', 'C'], student_email: 'asha@x.in' }, { evidence_type: 'quiz', evidence: ['B', 'A'], student_email: 'ravi@x.in' }]
-      : i === 12 ? [{ evidence_type: 'doc', evidence: 'A photo' }, { evidence_type: 'doc', evidence: 'https://photos.com/a', student_email: 'asha@x.in' }, { evidence_type: 'doc', evidence: 'javascript:alert(1)', student_email: 'ravi@x.in' }]
-      : [],
-  }))
+  accounts = [{ email: 'taken@x.in', name: 'Anita Sharma', scholar_no: 'S1', ecopoints: 80, streak: 2 }, ...Array.from({ length: 24 }, (_, i) => ({ email: `p${i}@x.in`, name: `Pupil ${i}`, scholar_no: `S${i + 2}`, ecopoints: 0, streak: 0 }))]
+  activities: Activity[] = [
+    { slug: 'empty', title: 'Unused lesson', type: 'Learning', description: 'About it', content: 'Text', quiz: { questions: [{ title: 'Q?', A: 'a', B: 'b', C: 'c', D: 'd', ans: 'A' }] }, evidences: [] },
+    { slug: 'lunch', title: 'Clean lunch', type: 'Challange', description: 'About it', content: 'Text', quiz: null, evidences: [{ evidence: 'A photo' }] },
+    { slug: 'water', title: 'Water lesson', type: 'Learning', description: 'About it', content: 'Text', evidences: [], quiz: { duration: 5, questions: [{ title: 'First?', A: 'a', B: 'b', C: 'c', D: 'd', ans: 'B' }, { title: 'Second?', A: 'a', B: 'b', C: 'c', D: 'd', ans: 'C' }] } },
+  ]
+  work: Work[] = [
+    this.entry(1, 'lunch', 'Asha Rao', 'https://photos.com/a', 'pending'),
+    this.entry(2, 'lunch', 'Ravi Kumar', 'javascript:alert(1)', 'pending'),
+    this.entry(3, 'water', 'Asha Rao', ['B', 'C'], 'approved', 2),
+    this.entry(4, 'water', 'Ravi Kumar', ['B', 'A'], 'approved', 1),
+  ]
+
+  entry(submission_id: number, slug: string, student_name: string, evidence: string | string[], status: Status, correct: number | null = null): Work {
+    return { submission_id, slug, student_name, scholar_no: `S${submission_id}`, evidence, correct, status, feedback: null, points_awarded: 0, submitted_at: '2026-12-18T10:00:00Z' }
+  }
+  full(activity: Activity) {
+    return { ...activity, activity_id: 1, submissions: this.work.filter((w) => w.slug === activity.slug).length }
+  }
 
   async attach(page: Page) {
     await page.route('**/api/**', (route) => {
       const request = route.request()
       const url = new URL(request.url())
       const path = url.pathname.slice(4)
+      const method = request.method()
       const json = (body: unknown, status = 200) => route.fulfill({ status, json: body })
       if (path === '/health') return json({ status: 'UP' })
+      if (path === '/logout') { this.logouts++; return json({ message: 'Logged out' }) }
       if (/\/(login|refresh)$/.test(path)) return json({ access_token: jwt(path.startsWith('/admin') ? { email: 'a@x.in', role: this.role } : { email: ME }) })
-      if (path === '/activity') {
-        const from = Number(url.searchParams.get('cursor') ?? 0)
-        const rest = this.activities.filter((a) => Number(a.activity_id) > from)
-        const page1 = rest.slice(0, 10)
-        return json({ hasmore: rest.length > 10, cursor: rest.length > 10 ? String(page1.at(-1)!.activity_id) : null, activities: page1 })
+      if (path === '/activity') return json({ hasmore: false, cursor: null, activities: this.activities.map((a, i) => ({ ...a, activity_id: i })) })
+      if (path === '/teacher/activities') {
+        return json({ activities: this.activities.map((a, i) => ({ ...this.full(a), activity_id: i, pending: this.work.filter((w) => w.slug === a.slug && w.status === 'pending').length })) })
       }
-      if (path.startsWith('/activity/')) {
-        const found = this.activities.find((a) => a.slug === path.slice(10))
-        return found ? json(found) : json({ error: 'Activity not found.' }, 404)
+      const list = /^\/admin\/(student|teacher|admin)s$/.exec(path)
+      if (list) {
+        const q = url.searchParams.get('q') ?? ''
+        const page = Number(url.searchParams.get('page'))
+        const found = this.accounts.filter((a) => `${a.name} ${a.email} ${a.scholar_no}`.toLowerCase().includes(q.toLowerCase()))
+        return json({ items: found.slice(page * 20, page * 20 + 20), total: found.length, hasmore: found.length > (page + 1) * 20 })
       }
+      const one = this.activities.find((a) => path === `/teacher/activity/${a.slug}`)
+      if (method === 'GET') {
+        return one ? json({ activity: this.full(one), submissions: this.work.filter((w) => w.slug === one.slug) }) : json({ error: 'Activity not found.' }, 404)
+      }
+
       const body = request.postDataJSON()
-      this.sent.push({ method: request.method(), path, body })
+      this.sent.push({ method, path, body })
       if (this.fault === 'drop') return route.abort()
+      if (one && method === 'PUT') { Object.assign(one, body); return json(this.full(one)) }
+      if (one && method === 'DELETE') { this.activities = this.activities.filter((a) => a !== one); return json({ message: 'ok' }) }
+      if (path.startsWith('/teacher/submission/')) {
+        const work = this.work.find((w) => w.submission_id === Number(path.split('/').at(-1)))!
+        if (work.status !== 'pending') return json({ error: 'This submission has already been reviewed.' }, 409)
+        Object.assign(work, { status: body.status, feedback: body.feedback ?? null, points_awarded: body.status === 'approved' ? 50 : 0 })
+        return json(work)
+      }
       if (path === '/teacher/activity') {
         if (this.activities.some((a) => a.slug === body.slug)) return json({ error: 'Activity with this slug already exists.' }, 409)
-        const made = { ...body, activity_id: this.activities.length + 1, author: ME, submissions: 0, quiz: body.quiz ?? null }
-        this.activities.push(made)
-        return this.fault === 'lose-reply' ? route.abort() : json(made, 201)
+        this.activities.unshift({ ...body, quiz: body.quiz ?? null })
+        return this.fault === 'lose-reply' ? route.abort() : json(this.full(this.activities[0]!), 201)
       }
-      const create = request.method() === 'POST'
-      if (create && this.emails.has(body.email)) return json({ error: 'Student account with this email already exists.' }, 409)
-      if (!create && !this.emails.has(body.email)) return json({ error: 'Student account not found.' }, 404)
-      this.emails.add(body.email)
-      return json({ message: 'ok', email: body.email, name: body.name ?? 'Existing Name' }, create ? 201 : 200)
+      const account = this.accounts.find((a) => a.email === body.email)
+      if (method === 'POST' && account) return json({ error: 'Student account with this email already exists.' }, 409)
+      if (method === 'PUT' && !account) return json({ error: 'Student account not found.' }, 404)
+      if (!account) this.accounts.push({ scholar_no: '', ecopoints: 0, streak: 0, ...body })
+      else Object.assign(account, body)
+      return json({ message: 'ok', email: body.email, name: body.name ?? account?.name }, account ? 200 : 201)
     })
   }
 }
@@ -88,34 +116,93 @@ async function writeQuestion(page: Page, i: number, right: string) {
   await box.getByLabel(`${right} is right`).check()
 }
 
-test('a teacher sees only their own activities, from every page of the list', async ({ page }) => {
+test('work waiting for review comes first', async ({ page }) => {
   await logIn(page, 'Teacher')
   const rows = page.getByRole('main').getByRole('listitem')
-  await expect(rows).toHaveCount(2)
-  await expect(rows.first()).toContainText('Activity 13')
-  await expect(rows.first()).toContainText('2 submissions')
+  await expect(page.getByText('2 submissions are waiting for you.')).toBeVisible()
+  await expect(rows).toHaveCount(3)
+  await expect(rows.first()).toContainText('Clean lunch')
+  await expect(rows.first()).toContainText('2 to review')
 })
 
 test('quiz submissions show scores and the hard question', async ({ page }) => {
   await logIn(page, 'Teacher')
-  await page.getByRole('link', { name: /Activity 12/ }).click()
+  await page.getByRole('link', { name: /Water lesson/ }).click()
   await expect(page.getByText('100% right')).toBeVisible()
   await expect(page.getByText('50% right')).toBeVisible()
-  await expect(page.getByRole('listitem').filter({ hasText: 'ravi@x.in' })).toContainText('1 of 2 right.')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Ravi Kumar' })).toContainText('1 of 2 right.')
+  await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0)
 })
 
-test('challenge proof opens safely', async ({ page }) => {
+test('a teacher approves one challenge and sends another back', async ({ page, backend }) => {
   await logIn(page, 'Teacher')
-  await page.getByRole('link', { name: /Activity 13/ }).click()
+  await page.getByRole('link', { name: /Clean lunch/ }).click()
   await expect(page.getByRole('link', { name: 'https://photos.com/a' })).toHaveAttribute('rel', 'noopener noreferrer')
-  await expect(page.getByText('javascript:alert(1)')).toBeVisible()
   await expect(page.getByRole('link', { name: /javascript/ })).toHaveCount(0)
+
+  await page.getByRole('button', { name: "Approve Asha Rao's work" }).click()
+  await expect(page.getByText('Approved. Asha Rao gets 50 points.')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Asha Rao' })).toContainText('Approved, 50 points')
+
+  await page.getByRole('button', { name: "Send back Ravi Kumar's work" }).click()
+  const feedback = page.getByLabel('What should Ravi Kumar change?')
+  await expect(feedback).toBeFocused()
+  await page.getByRole('button', { name: 'Send back', exact: true }).click()
+  await expect(page.getByText('Write what to change first.')).toBeVisible()
+  await feedback.fill('Please send a real link.')
+  await page.getByRole('button', { name: 'Send back', exact: true }).click()
+  await expect(page.getByText('You wrote: Please send a real link.')).toBeVisible()
+  expect(backend.sent).toEqual([
+    { method: 'PATCH', path: '/teacher/submission/1', body: { status: 'approved' } },
+    { method: 'PATCH', path: '/teacher/submission/2', body: { status: 'rejected', feedback: 'Please send a real link.' } },
+  ])
 })
 
-test("another teacher's submissions are not shown", async ({ page }) => {
+test('work already reviewed in another tab shows the real decision', async ({ page, backend }) => {
   await logIn(page, 'Teacher')
-  await page.goto('/teacher/activities/act-1')
-  await expect(page.getByRole('heading', { name: 'This activity belongs to another teacher' })).toBeVisible()
+  await page.getByRole('link', { name: /Clean lunch/ }).click()
+  await page.getByRole('button', { name: "Approve Asha Rao's work" }).waitFor()
+  Object.assign(backend.work[0]!, { status: 'rejected', feedback: 'From the other tab' })
+  await page.getByRole('button', { name: "Approve Asha Rao's work" }).click()
+  await expect(page.getByText('You wrote: From the other tab')).toBeVisible()
+})
+
+test("another teacher's activity is not shown", async ({ page }) => {
+  await logIn(page, 'Teacher')
+  await page.goto('/teacher/activities/someone-elses')
+  await expect(page.getByRole('heading', { name: 'This is not one of your activities' })).toBeVisible()
+})
+
+test('an answered quiz keeps its questions, but the text can change', async ({ page, backend }) => {
+  await logIn(page, 'Teacher')
+  await page.goto('/teacher/activities/water')
+  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Edit' }).click()
+  await expect(page.getByText('Students have already answered these questions')).toBeVisible()
+  await expect(page.getByLabel('Question', { exact: true }).first()).toBeDisabled()
+  await expect(page.getByLabel('Link name')).toHaveCount(0)
+  await page.getByLabel('Title').fill('Water at home')
+  await page.getByRole('button', { name: 'Preview' }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Your changes are saved.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Water at home' })).toBeVisible()
+  expect(backend.sent[0]).toEqual({ method: 'PUT', path: '/teacher/activity/water', body: { title: 'Water at home', description: 'About it', content: 'Text', evidences: [] } })
+})
+
+test('an unused activity can be edited fully, then deleted after confirming', async ({ page, backend }) => {
+  await logIn(page, 'Teacher')
+  await page.goto('/teacher/activities/empty/edit')
+  await page.getByLabel('B is right').check()
+  await page.getByRole('button', { name: 'Preview' }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Your changes are saved.')).toBeVisible()
+  expect(backend.sent[0]!.body).toMatchObject({ quiz: { questions: [{ ans: 'B' }] } })
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Keep it' }).click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Yes, delete it' }).click()
+  await expect(page.getByText('“Unused lesson” is deleted.')).toBeVisible()
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2)
 })
 
 test('a lesson is written, previewed and published', async ({ page, backend }) => {
@@ -133,7 +220,7 @@ test('a lesson is written, previewed and published', async ({ page, backend }) =
   expect(backend.sent).toHaveLength(0)
   await page.getByRole('button', { name: 'Publish' }).click()
   await expect(page.getByText("“Let's save water” is published.")).toBeVisible()
-  await expect(page.getByRole('main').getByRole('listitem').first()).toContainText("Let's save water")
+  await expect(page.getByRole('main').getByRole('link', { name: /Let's save water/ })).toBeVisible()
   expect(backend.sent[0]!.body).toMatchObject({ type: 'Learning', slug: 'lets-save-water', quiz: { duration: 5, questions: [{ ans: 'C' }, { ans: 'A' }] } })
   await page.getByRole('link', { name: 'Create an activity' }).click()
   await expect(page.getByLabel('Title')).toHaveValue('')
@@ -181,7 +268,7 @@ test('a draft survives a reload, and a chosen link name is kept', async ({ page 
 test('a link name in use sends the teacher back to fix it', async ({ page }) => {
   await logIn(page, 'Teacher')
   await page.goto('/teacher/new')
-  await writeLesson(page, 'Act 1')
+  await writeLesson(page, 'Water')
   await page.getByRole('button', { name: 'Preview' }).click()
   await page.getByRole('button', { name: 'Publish' }).click()
   await expect(page.getByText('Another activity already uses this link name.')).toBeVisible()
@@ -213,9 +300,9 @@ for (const [role, tabs] of [['admin', ['Students', 'Teachers', 'Admins']], ['hr'
 
 test('an admin creates a student, then changes their points', async ({ page, backend }) => {
   await logIn(page, 'Admin')
-  await page.getByLabel('Email').fill('new@x.in')
+  await page.getByLabel('Email', { exact: true }).fill('new@x.in')
   await page.getByLabel('Full name').fill('Rahul Verma')
-  await page.getByLabel('Scholar number').fill('0827CS241099')
+  await page.getByLabel('Scholar number', { exact: true }).fill('0827CS241099')
   await page.getByLabel('Password', { exact: true }).fill('long enough')
   await page.getByRole('button', { name: 'Show password' }).click()
   await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
@@ -224,19 +311,19 @@ test('an admin creates a student, then changes their points', async ({ page, bac
   await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
 
   await page.getByRole('button', { name: 'Update', exact: true }).click()
-  await page.getByLabel('Email').fill('new@x.in')
+  await page.getByLabel('Email', { exact: true }).fill('new@x.in')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Fill in at least one thing to change.')).toBeVisible()
   await page.getByLabel('New eco points').fill('100')
   await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByText('Student updated: Existing Name, new@x.in')).toBeVisible()
+  await expect(page.getByText('Student updated: Rahul Verma, new@x.in')).toBeVisible()
   expect(backend.sent.at(-1)).toEqual({ method: 'PUT', path: '/admin/create-student', body: { email: 'new@x.in', ecopoints: 100 } })
 })
 
 test('an email already in use keeps what was typed', async ({ page }) => {
   await logIn(page, 'Admin')
   await page.getByRole('button', { name: 'Teachers' }).click()
-  await page.getByLabel('Email').fill('taken@x.in')
+  await page.getByLabel('Email', { exact: true }).fill('taken@x.in')
   await page.getByLabel('Full name').fill('Anita')
   await page.getByLabel('Password', { exact: true }).fill('long enough')
   await page.getByRole('button', { name: 'Create teacher' }).click()
@@ -247,7 +334,7 @@ test('an email already in use keeps what was typed', async ({ page }) => {
 test('a new admin needs a role', async ({ page, backend }) => {
   await logIn(page, 'Admin')
   await page.getByRole('button', { name: 'Admins' }).click()
-  await page.getByLabel('Email').fill('hr2@x.in')
+  await page.getByLabel('Email', { exact: true }).fill('hr2@x.in')
   await page.getByLabel('Full name').fill('Meera')
   await page.getByLabel('Password', { exact: true }).fill('long enough')
   await page.getByRole('button', { name: 'Create admin' }).click()
@@ -256,6 +343,28 @@ test('a new admin needs a role', async ({ page, backend }) => {
   await page.getByRole('button', { name: 'Create admin' }).click()
   await expect(page.getByText('Admin created: Meera, hr2@x.in')).toBeVisible()
   expect(backend.sent.at(-1)!.body).toMatchObject({ role: 'hr' })
+})
+
+test('an admin finds an account and updates it from the list', async ({ page, backend }) => {
+  await logIn(page, 'Admin')
+  await expect(page.getByText('25 students')).toBeVisible()
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(25)
+  await page.getByLabel(/^Search/).fill('anita')
+  await expect(page.getByText('1 student found')).toBeVisible()
+  await page.getByRole('button', { name: 'Update Anita Sharma' }).click()
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('taken@x.in')
+  await expect(page.getByLabel('New full name')).toBeFocused()
+  await page.getByLabel('New full name').fill('Anita S')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('main').getByRole('listitem')).toContainText(['Anita S'])
+  expect(backend.sent[0]!.body).toEqual({ email: 'taken@x.in', name: 'Anita S' })
+})
+
+test('logging out tells the server', async ({ page, backend }) => {
+  await logIn(page, 'Teacher')
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect.poll(() => backend.logouts).toBe(1)
 })
 
 test('staff pages need the right account', async ({ page }) => {
@@ -277,9 +386,15 @@ for (const width of [360, 1440]) {
       await page.screenshot({ path: `test-results/shots/staff-${width}-${name}.png`, fullPage: true })
     }
     await logIn(page, 'Teacher')
-    await page.getByRole('link', { name: /Activity 12/ }).waitFor()
+    await page.getByRole('link', { name: /Clean lunch/ }).waitFor()
     await look('activities')
-    await page.getByRole('link', { name: /Activity 12/ }).click()
+    await page.goto('/teacher/activities/lunch')
+    await page.getByRole('button', { name: "Send back Ravi Kumar's work" }).click()
+    await look('review')
+    await page.goto('/teacher/activities/water/edit')
+    await page.getByText('Students have already answered these questions').waitFor()
+    await look('edit-locked')
+    await page.goto('/teacher/activities/water')
     await page.getByText('50% right').waitFor()
     await look('submissions')
     await page.goto('/teacher/new')
@@ -291,6 +406,7 @@ for (const width of [360, 1440]) {
     await look('preview')
     await page.getByRole('button', { name: 'Log out' }).click()
     await logIn(page, 'Admin')
+    await page.getByText('25 students').waitFor()
     await page.getByRole('button', { name: 'Create student' }).click()
     await look('admin-errors')
     await page.getByRole('button', { name: 'Update', exact: true }).click()

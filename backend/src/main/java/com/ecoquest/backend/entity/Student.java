@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * Student – JPA Entity mapped to the "students" table in Supabase PostgreSQL.
@@ -20,6 +21,8 @@ import lombok.NoArgsConstructor;
  *   - ecopoints   : gamification score (default 0)
  *   - streak      : consecutive activity streak count (default 0)
  */
+// Writes only changed columns, so renaming a student cannot overwrite points earned at the same moment.
+@DynamicUpdate
 @Entity
 @Table(name = "students")
 @Data

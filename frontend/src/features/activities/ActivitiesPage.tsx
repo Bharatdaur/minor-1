@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ErrorNotice } from '../../components/ErrorNotice'
 import type { ActivityType } from '../../lib/api/schemas'
 import { useBackendStatus } from '../auth/session-hooks'
-import { useFinished } from '../student/queries'
+import { bySlug, useHistory } from '../student/queries'
 import { ActivityRows } from './ActivityRows'
 import { useActivities } from './queries'
 
@@ -17,7 +17,7 @@ export default function ActivitiesPage() {
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useActivities()
   const { status } = useBackendStatus()
   const loaded = data?.pages.flatMap((page) => page.activities) ?? []
-  const { finished } = useFinished(loaded)
+  const history = bySlug(useHistory().data)
   const shown = loaded.filter((activity) => filter === 'all' || activity.type === filter)
 
   return (
@@ -52,7 +52,7 @@ export default function ActivitiesPage() {
           </p>
         )}
         {shown.length > 0 && (
-          <ActivityRows activities={shown} finished={finished} />
+          <ActivityRows activities={shown} history={history} />
         )}
         {hasNextPage && (
           <button className="btn-quiet mt-8" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>

@@ -11,7 +11,7 @@ const activities = Array.from({ length: 12 }, (_, i) => ({
   activity_id: i + 1,
   slug: `act-${i + 1}`,
   type: i % 2 ? 'Challange' : 'Learning',
-  author: 't@x.in',
+  author_name: 'Anita Sharma',
   title: i % 2 ? `Plastic-free lunch ${i + 1}` : `Water lesson ${i + 1}`,
   description: 'A short description',
 }))
@@ -25,6 +25,10 @@ const test = base.extend<{ api: void }>({
       const path = url.pathname.slice(4)
       const json = (body: unknown, status = 200) => route.fulfill({ status, json: body })
       if (path === '/health') return json({ status: 'UP' })
+      if (path === '/logout') return json({ message: 'Logged out' })
+      if (path === '/student/submissions') return json({ submissions: [] })
+      if (path === '/teacher/activities') return json({ activities: [] })
+      if (path.startsWith('/admin/') && route.request().method() === 'GET' && !path.endsWith('/refresh')) return json({ items: [], total: 0, hasmore: false })
       if (path === '/student/profile') return json({ email: 's@x.in', name: 'Asha', scholar_no: 'A1', ecopoints: 0, streak: 0 })
       if (path === '/activity') {
         return url.searchParams.get('cursor')
@@ -36,8 +40,8 @@ const test = base.extend<{ api: void }>({
           ...activities[0],
           content: 'Lesson text',
           submissions: 1,
-          quiz: { title: 'Q', duration: 15, questions: [{ title: 'q', A: '1', B: '2', C: '3', D: '4', ans: 'B' }] },
-          evidences: [{ evidence_type: 'quiz', evidence: ['B'], student_email: 'kid@x.in' }],
+          quiz: { title: 'Q', duration: 15, questions: [{ title: 'q', A: '1', B: '2', C: '3', D: '4' }] },
+          evidences: [],
         })
       }
       if (path.startsWith('/activity/')) return json({ error: 'Activity not found.' }, 404)
@@ -101,7 +105,7 @@ test('activities can be filtered, extended and opened', async ({ page }) => {
   await page.getByRole('button', { name: 'Lessons' }).click()
   await page.getByRole('link', { name: /Water lesson 1\b/ }).click()
   await expect(page.getByRole('heading', { name: 'Water lesson 1' })).toBeVisible()
-  await expect(page.locator('body')).not.toContainText('kid@x.in')
+  await expect(page.getByText('By Anita Sharma')).toBeVisible()
 })
 
 test('an unknown activity is explained', async ({ page }) => {

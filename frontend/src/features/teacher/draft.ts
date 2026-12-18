@@ -1,4 +1,5 @@
 import type { ActivityType } from '../../lib/api/schemas'
+import type { OwnActivity } from './queries'
 
 export const LETTERS = ['A', 'B', 'C', 'D'] as const
 export type Letter = (typeof LETTERS)[number]
@@ -18,6 +19,21 @@ export type Draft = {
 export const blankQuestion = (): Question => ({ title: '', A: '', B: '', C: '', D: '', ans: '' })
 export const blankDraft = (): Draft => ({
   type: 'Learning', title: '', description: '', content: '', slug: '', duration: '', questions: [blankQuestion()], prompts: '',
+})
+
+/** An editable copy of a published activity. */
+export const draftFrom = (activity: OwnActivity): Draft => ({
+  ...blankDraft(),
+  type: activity.type,
+  title: activity.title,
+  description: activity.description,
+  content: activity.content,
+  slug: activity.slug,
+  duration: activity.quiz?.duration ? String(activity.quiz.duration) : '',
+  ...(activity.quiz && {
+    questions: activity.quiz.questions.map((question) => ({ ...question, ans: question.ans.trim().toUpperCase() as Letter })),
+  }),
+  prompts: activity.evidences.flatMap(({ evidence }) => (typeof evidence === 'string' ? [evidence] : [])).join('\n'),
 })
 
 const MAX_SLUG = 80

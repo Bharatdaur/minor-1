@@ -29,7 +29,7 @@ export function ChallengeForm({ slug, onDone }: { slug: string; onDone: (outcome
     return (
       <section className="mt-10 max-w-2xl">
         <h2 ref={review} tabIndex={-1} className="text-3xl outline-none">Is this right?</h2>
-        <p className="mt-2 text-lg">You can submit this challenge once, and you can't change it afterwards.</p>
+        <p className="mt-2 text-lg">Your teacher will check it. You can't change it while they do.</p>
         <blockquote className="mt-4 border-l-4 border-leaf-deep bg-white p-4 break-words whitespace-pre-line">
           {link ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{proof}</a> : proof}
         </blockquote>

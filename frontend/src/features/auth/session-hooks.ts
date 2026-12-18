@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import * as z from 'zod/mini'
-import { refreshSession, request } from '../../lib/api/client'
+import { finishLogout, refreshSession, request } from '../../lib/api/client'
 import { sessionStore, type Session } from '../../lib/api/session'
 
 const healthSchema = z.object({ status: z.string() })
@@ -10,7 +10,7 @@ let restored = false
 
 /** After a reload the token is gone, but the refresh cookie can bring the session back. */
 function restoreSession() {
-  restore ??= (sessionStore.rememberedType() ? refreshSession().catch(() => {}) : Promise.resolve())
+  restore ??= (sessionStore.rememberedType() ? refreshSession().catch(() => {}) : finishLogout())
     .then(() => { restored = true })
   return restore
 }

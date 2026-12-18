@@ -79,9 +79,9 @@ test('challenges, slider, layers and planner work from the keyboard', async ({ p
   const layer = page.getByRole('button', { name: /Complete a challenge/ })
   await layer.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByText('One challenge equals five plain lessons.')).toBeVisible()
+  await expect(page.getByText('You get the points when your teacher approves it.')).toBeVisible()
   await page.keyboard.press('Enter')
-  await expect(page.getByText('One challenge equals five plain lessons.')).toBeHidden()
+  await expect(page.getByText('You get the points when your teacher approves it.')).toBeHidden()
 
   await goTo(page, 'tonight')
   await expect(page.getByText('13 weeks')).toBeVisible()

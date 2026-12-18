@@ -1,5 +1,6 @@
 package com.ecoquest.backend.controller;
 
+import com.ecoquest.backend.dto.ReviewRequest;
 import com.ecoquest.backend.dto.CreateActivityRequest;
 import com.ecoquest.backend.dto.LoginRequest;
 import com.ecoquest.backend.service.TeacherAuthService;
@@ -48,5 +49,36 @@ public class TeacherController {
             @RequestBody CreateActivityRequest request,
             Authentication authentication) {
         return teacherService.createActivity(authentication.getName(), request);
+    }
+
+    @GetMapping("/activities")
+    public ResponseEntity<Map<String, Object>> getActivities(Authentication authentication) {
+        return teacherService.getActivities(authentication.getName());
+    }
+
+    @GetMapping("/activity/{slug}")
+    public ResponseEntity<Map<String, Object>> getActivity(@PathVariable String slug, Authentication authentication) {
+        return teacherService.getActivity(authentication.getName(), slug);
+    }
+
+    @PutMapping("/activity/{slug}")
+    public ResponseEntity<Map<String, Object>> updateActivity(
+            @PathVariable String slug,
+            @RequestBody CreateActivityRequest request,
+            Authentication authentication) {
+        return teacherService.updateActivity(authentication.getName(), slug, request);
+    }
+
+    @DeleteMapping("/activity/{slug}")
+    public ResponseEntity<Map<String, Object>> deleteActivity(@PathVariable String slug, Authentication authentication) {
+        return teacherService.deleteActivity(authentication.getName(), slug);
+    }
+
+    @PatchMapping("/submission/{submissionId}")
+    public ResponseEntity<Map<String, Object>> reviewSubmission(
+            @PathVariable Long submissionId,
+            @RequestBody ReviewRequest request,
+            Authentication authentication) {
+        return teacherService.reviewSubmission(authentication.getName(), submissionId, request);
     }
 }

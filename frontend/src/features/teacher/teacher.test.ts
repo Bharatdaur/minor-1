@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { blankDraft, findProblems, slugify, toPayload, type Draft } from './draft'
-import { submissionsSchema } from './queries'
+import { blankDraft, draftFrom, findProblems, slugify, toPayload, type Draft } from './draft'
+import { ownDetailSchema, questionResults } from './queries'
 
 const lesson: Draft = {
   ...blankDraft(), title: ' Saving water ', slug: 'saving-water', description: 'D', content: 'C', duration: '5',
@@ -46,24 +46,24 @@ test('request bodies match the backend', () => {
   })
 })
 
-const raw = { activity_id: 1, slug: 's', type: 'Learning', author: 't', title: 'T', description: 'D', submissions: 2 }
-test('quiz submissions are scored', () => {
-  const result = submissionsSchema.parse({
-    ...raw,
-    quiz: { questions: [{ title: 'one', ans: 'a' }, { title: 'two', ans: 'B' }] },
-    evidences: [{ evidence: ['A', 'B'], student_email: 'x' }, { evidence: ['a', 'C'], student_email: 'y' }],
-  })
-  expect(result.entries.map((e) => e.correct)).toEqual([2, 1])
-  expect(result.questions.map((q) => q.right)).toEqual([2, 1])
+const detail = {
+  activity: {
+    slug: 's', type: 'Learning' as const, title: 'T', description: 'D', content: 'C', submissions: 2, evidences: [],
+    quiz: { duration: 5, questions: [{ title: 'one', A: '1', B: '2', C: '3', D: '4', ans: 'a' }, { title: 'two', A: '1', B: '2', C: '3', D: '4', ans: 'B' }] },
+  },
+  submissions: [['A', 'B'], ['A', 'C']].map((evidence, i) => ({
+    submission_id: i, student_name: 'S', scholar_no: '1', evidence, correct: 2 - i, status: 'approved' as const, points_awarded: 30,
+  })),
+}
+
+test('each question counts its right answers', () => {
+  expect(questionResults(ownDetailSchema.parse(detail)).map((q) => q.right)).toEqual([2, 1])
 })
 
-test('if the backend hides answers, scores are unknown rather than wrong', () => {
-  const result = submissionsSchema.parse({ ...raw, quiz: { questions: [{ title: 'one' }] }, evidences: [{ evidence: ['A'], student_email: 'x' }] })
-  expect(result.entries[0]!.correct).toBeNull()
-  expect(result.questions[0]!.right).toBeNull()
-})
-
-test('teacher prompts are not counted as submissions', () => {
-  const result = submissionsSchema.parse({ ...raw, type: 'Challange', quiz: null, evidences: [{ evidence: 'A photo' }, { evidence: 'link', student_email: 'x' }] })
-  expect(result.entries).toEqual([{ student: 'x', proof: 'link', answers: null, correct: null }])
+test('editing starts from what was published and changes nothing by itself', () => {
+  const draft = draftFrom(detail.activity)
+  expect(findProblems(draft)).toEqual([])
+  expect(toPayload(draft)).toMatchObject({ title: 'T', quiz: { duration: 5, questions: [{ title: 'one', ans: 'A' }, { title: 'two', ans: 'B' }] } })
+  const challengeDraft = draftFrom({ ...detail.activity, type: 'Challange', quiz: null, evidences: [{ evidence: 'A photo' }, { evidence: 'A note' }] })
+  expect(toPayload(challengeDraft)).toMatchObject({ evidences: [{ evidence: 'A photo' }, { evidence: 'A note' }] })
 })

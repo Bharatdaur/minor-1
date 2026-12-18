@@ -1,10 +1,11 @@
 package com.ecoquest.backend.service;
 
+import com.ecoquest.backend.entity.AccountType;
 import com.ecoquest.backend.entity.Teacher;
 import com.ecoquest.backend.repository.TeacherRepository;
-import com.ecoquest.backend.security.AuthCookieManager;
 import com.ecoquest.backend.security.AuthHelper;
 import com.ecoquest.backend.security.JwtService;
+import com.ecoquest.backend.security.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,7 @@ public class TeacherAuthService {
     private final TeacherRepository teacherRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final AuthCookieManager authCookieManager;
+    private final SessionService sessionService;
 
     /**
      * Authenticates a teacher and issues an access token + HTTP-only refresh cookie.
@@ -49,9 +50,8 @@ public class TeacherAuthService {
         }
 
         String accessToken = jwtService.generateTeacherAccessToken(email);
-        String refreshToken = jwtService.generateRefreshToken(email);
 
-        authCookieManager.setRefreshCookie(response, refreshToken);
+        sessionService.start(AccountType.teacher, email, response);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", "Login Successful");
@@ -65,25 +65,15 @@ public class TeacherAuthService {
     public ResponseEntity<Map<String, Object>> refresh(
             HttpServletRequest request, HttpServletResponse response) {
 
-        String refreshToken = AuthHelper.extractRefreshCookie(request);
-        if (refreshToken == null) {
-            return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Refresh token not found.");
-        }
-
-        if (!jwtService.isTokenValid(refreshToken)) {
-            return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Invalid or expired refresh token.");
-        }
-
-        String email = jwtService.extractEmail(refreshToken);
+        String email = sessionService.renew(AccountType.teacher, request, response);
         Optional<Teacher> teacherOpt = teacherRepository.findByEmail(email);
         if (teacherOpt.isEmpty()) {
+            sessionService.end(request, response);
             return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Teacher account not found.");
         }
 
         String newAccessToken = jwtService.generateTeacherAccessToken(email);
-        String newRefreshToken = jwtService.generateRefreshToken(email);
 
-        authCookieManager.setRefreshCookie(response, newRefreshToken);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", "Login Successful");

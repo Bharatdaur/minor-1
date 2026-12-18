@@ -3,8 +3,7 @@ import { Link, useParams } from 'react-router'
 import { ErrorNotice } from '../../components/ErrorNotice'
 import type { ActivityDetail } from '../../lib/api/schemas'
 import { useActivity } from '../activities/queries'
-import { POINTS } from '../progress/levels'
-import { isDuplicate, useSubmit } from './queries'
+import { bySlug, isDuplicate, useHistory, useSubmit } from './queries'
 import { Reward } from './Reward'
 
 const LETTERS = ['A', 'B', 'C', 'D'] as const
@@ -32,8 +31,10 @@ function saveDraft(slug: string, answers: (Letter | null)[] | null) {
 export default function QuizPage() {
   const { slug = '' } = useParams()
   const { data: activity, error, isPending, refetch } = useActivity(slug)
+  const history = useHistory()
 
-  if (isPending) return <p role="status" className="wrap py-16">Loading the quiz…</p>
+  // Wait for the history too, so nobody starts a quiz they have already taken.
+  if (isPending || history.isPending) return <p role="status" className="wrap py-16">Loading the quiz…</p>
   if (error) return <div className="wrap py-16"><ErrorNotice error={error} onRetry={() => void refetch()} /></div>
   if (!activity.quiz?.questions.length) {
     return (
@@ -43,7 +44,7 @@ export default function QuizPage() {
       </div>
     )
   }
-  return <QuizRun key={slug} slug={slug} quiz={activity.quiz} alreadyDone={activity.submitted} />
+  return <QuizRun key={slug} slug={slug} quiz={activity.quiz} alreadyDone={bySlug(history.data).has(slug)} />
 }
 
 function QuizRun({ slug, quiz, alreadyDone }: { slug: string; quiz: Quiz; alreadyDone: boolean }) {
@@ -73,16 +74,7 @@ function QuizRun({ slug, quiz, alreadyDone }: { slug: string; quiz: Quiz; alread
     submit.mutate({ evidence_type: 'quiz', evidence: complete }, { onSuccess: () => saveDraft(slug, null) })
   }
 
-  if (submit.data) {
-    return (
-      <Reward
-        outcome={submit.data}
-        detail={submit.data.earned >= POINTS.lessonWithBonus
-          ? `You scored ${POINTS.bonusThreshold}% or more, so you got the bonus.`
-          : `You finished the quiz. Scoring ${POINTS.bonusThreshold}% or more earns ${POINTS.lessonWithBonus}.`}
-      />
-    )
-  }
+  if (submit.data) return <Reward outcome={submit.data} />
   if (alreadyDone || isDuplicate(submit.error)) {
     return (
       <div className="wrap py-16">

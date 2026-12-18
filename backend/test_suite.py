@@ -344,7 +344,7 @@ def run_tests():
     r = make_request("POST", "/teacher/activity", quiz_activity_body, token=fresh_tc_token)
     log(
         "POST /teacher/activity (Learning/Quiz)",
-        r["status"] == 201 and r["body"].get("slug") == quiz_slug and r["body"].get("author") == new_teacher_email,
+        r["status"] == 201 and r["body"].get("slug") == quiz_slug and "author" not in r["body"] and r["body"].get("author_name"),
         f"status={r['status']}, activity_id={r['body'].get('activity_id')}",
     )
 
@@ -419,7 +419,7 @@ def run_tests():
     )
     log("POST /student/activity-submit (Duplicate blocked -> 400)", r["status"] == 400, f"status={r['status']}")
 
-    # Submit Challange Doc (+50 ecopoints -> 80 total, streak = 2)
+    # Submit Challange Doc (waits for the teacher: no points yet)
     r = make_request(
         "POST",
         f"/student/activity-submit/{challenge_slug}",
@@ -427,10 +427,17 @@ def run_tests():
         token=fresh_st_token,
     )
     log(
-        "POST /student/activity-submit/<challenge_slug>",
-        r["status"] == 200 and r["body"].get("ecopoints") == 80 and r["body"].get("streak") == 2,
+        "POST /student/activity-submit/<challenge_slug> (pending)",
+        r["status"] == 200 and r["body"].get("status") == "pending" and r["body"].get("ecopoints") == 30,
         f"status={r['status']}, body={r['body']}",
     )
+
+    # Teacher approves it (+50 ecopoints -> 80 total, streak = 2)
+    r = make_request("GET", f"/teacher/activity/{challenge_slug}", token=fresh_tc_token)
+    waiting = r["body"].get("submissions", [])
+    log("GET /teacher/activity/<slug> (Own submissions)", r["status"] == 200 and len(waiting) == 1, f"status={r['status']}, count={len(waiting)}")
+    r = make_request("PATCH", f"/teacher/submission/{waiting[0]['submission_id']}", {"status": "approved"}, token=fresh_tc_token)
+    log("PATCH /teacher/submission/<id> (Approve)", r["status"] == 200 and r["body"].get("points_awarded") == 50, f"status={r['status']}")
 
     # Verify updated profile and updated activity submissions count in Supabase
     r = make_request("GET", "/student/profile", token=fresh_st_token)
@@ -442,8 +449,8 @@ def run_tests():
 
     r = make_request("GET", f"/activity/{quiz_slug}")
     log(
-        "GET /activity/<slug> (Submission persisted in Supabase)",
-        r["status"] == 200 and r["body"].get("submissions") == 1 and len(r["body"].get("evidences", [])) == 1,
+        "GET /activity/<slug> (Counted, with answers and student work hidden)",
+        r["status"] == 200 and r["body"].get("submissions") == 1 and r["body"].get("evidences") == [] and "ans" not in r["body"]["quiz"]["questions"][0],
         f"status={r['status']}, submissions={r['body'].get('submissions')}",
     )
 

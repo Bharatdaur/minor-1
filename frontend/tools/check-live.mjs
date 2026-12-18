@@ -43,7 +43,7 @@ try {
       report((await refresh).ok(), `${email} stays logged in after a reload`)
       await page.getByRole('button', { name: 'Log out' }).waitFor()
       if (role === 'Teacher') {
-        await page.getByText(/You have not created anything yet|submissions?$/).first().waitFor()
+        await page.getByText(/You have not created anything yet|waiting for you/).first().waitFor()
         report(true, 'the teacher screen opens')
       }
       if (role === 'Admin') {

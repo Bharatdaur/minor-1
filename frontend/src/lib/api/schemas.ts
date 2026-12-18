@@ -10,18 +10,25 @@ export const profileSchema = z.object({
   streak: z.number(),
 })
 
-/** `ecopoints` is the new total, not the points earned. */
-export const submitSchema = z.object({ ecopoints: z.number(), streak: z.number() })
+/** Quizzes are approved at once; challenges wait for a teacher. */
+export const statusSchema = z.enum(['pending', 'approved', 'rejected'])
+export type Status = z.infer<typeof statusSchema>
+
+/** `ecopoints` is the new total; `points_awarded` is what this submission earned so far. */
+export const submitSchema = z.object({
+  status: statusSchema, points_awarded: z.number(), ecopoints: z.number(), streak: z.number(),
+  correct: z.nullish(z.number()), questions: z.nullish(z.number()),
+})
 
 /** The backend spells this "Challange"; keep it in API code only. */
-const activityType = z.enum(['Learning', 'Challange'])
-export type ActivityType = z.infer<typeof activityType>
+export const activityTypeSchema = z.enum(['Learning', 'Challange'])
+export type ActivityType = z.infer<typeof activityTypeSchema>
 
 export const activitySummarySchema = z.object({
   activity_id: z.number(),
   slug: z.string(),
-  type: activityType,
-  author: z.string(),
+  type: activityTypeSchema,
+  author_name: z.nullish(z.string()),
   title: z.string(),
   description: z.string(),
 })
@@ -33,11 +40,7 @@ export const activityPageSchema = z.object({
   activities: z.array(activitySummarySchema),
 })
 
-/**
- * The public endpoint also returns quiz answers and other students' submissions.
- * Keep only what a reader needs so neither reaches the UI or the query cache. `viewer` is the reader's own email.
- */
-export const activityDetailSchema = (viewer?: string) => z.pipe(
+export const activityDetailSchema = z.pipe(
   z.object({
     ...activitySummarySchema.shape,
     content: z.string(),
@@ -51,16 +54,24 @@ export const activityDetailSchema = (viewer?: string) => z.pipe(
         ),
       }),
     ),
-    evidences: z.nullish(
-      z.array(z.object({ evidence: z.unknown(), student_email: z.nullish(z.string()) })),
-    ),
+    evidences: z.nullish(z.array(z.object({ evidence: z.unknown() }))),
   }),
   z.transform(({ evidences, ...activity }) => ({
     ...activity,
-    submitted: !!viewer && (evidences ?? []).some((e) => e.student_email?.toLowerCase() === viewer.toLowerCase()),
-    prompts: (evidences ?? [])
-      .filter((e) => !e.student_email && typeof e.evidence === 'string')
-      .map((e) => e.evidence as string),
+    /** What the teacher asks students to submit. */
+    prompts: (evidences ?? []).flatMap(({ evidence }) => (typeof evidence === 'string' ? [evidence] : [])),
   })),
 )
-export type ActivityDetail = z.infer<ReturnType<typeof activityDetailSchema>>
+export type ActivityDetail = z.infer<typeof activityDetailSchema>
+
+export const historySchema = z.object({
+  submissions: z.array(z.object({
+    slug: z.string(),
+    title: z.string(),
+    type: activityTypeSchema,
+    status: statusSchema,
+    feedback: z.nullish(z.string()),
+    points_awarded: z.number(),
+  })),
+})
+export type HistoryItem = z.infer<typeof historySchema>['submissions'][number]

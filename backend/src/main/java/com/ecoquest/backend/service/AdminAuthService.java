@@ -1,10 +1,11 @@
 package com.ecoquest.backend.service;
 
+import com.ecoquest.backend.entity.AccountType;
 import com.ecoquest.backend.entity.Admin;
 import com.ecoquest.backend.repository.AdminRepository;
-import com.ecoquest.backend.security.AuthCookieManager;
 import com.ecoquest.backend.security.AuthHelper;
 import com.ecoquest.backend.security.JwtService;
+import com.ecoquest.backend.security.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,7 @@ public class AdminAuthService {
     private final AdminRepository adminRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final AuthCookieManager authCookieManager;
+    private final SessionService sessionService;
 
     /**
      * Authenticates an admin and issues an access token (with role claim) + HTTP-only refresh cookie.
@@ -51,9 +52,8 @@ public class AdminAuthService {
         Admin admin = adminOpt.get();
         String role = admin.getRole().name();
         String accessToken = jwtService.generateAdminAccessToken(email, role);
-        String refreshToken = jwtService.generateRefreshToken(email);
 
-        authCookieManager.setRefreshCookie(response, refreshToken);
+        sessionService.start(AccountType.admin, email, response);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", "Login Successful");
@@ -67,27 +67,17 @@ public class AdminAuthService {
     public ResponseEntity<Map<String, Object>> refresh(
             HttpServletRequest request, HttpServletResponse response) {
 
-        String refreshToken = AuthHelper.extractRefreshCookie(request);
-        if (refreshToken == null) {
-            return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Refresh token not found.");
-        }
-
-        if (!jwtService.isTokenValid(refreshToken)) {
-            return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Invalid or expired refresh token.");
-        }
-
-        String email = jwtService.extractEmail(refreshToken);
+        String email = sessionService.renew(AccountType.admin, request, response);
         Optional<Admin> adminOpt = adminRepository.findByEmail(email);
         if (adminOpt.isEmpty()) {
+            sessionService.end(request, response);
             return AuthHelper.errorResponse(HttpStatus.UNAUTHORIZED, "Admin account not found.");
         }
 
         Admin admin = adminOpt.get();
         String role = admin.getRole().name();
         String newAccessToken = jwtService.generateAdminAccessToken(email, role);
-        String newRefreshToken = jwtService.generateRefreshToken(email);
 
-        authCookieManager.setRefreshCookie(response, newRefreshToken);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", "Login Successful");

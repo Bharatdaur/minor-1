@@ -1,13 +1,14 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, request } from '../../lib/api/client'
-import { activityDetailSchema, profileSchema, submitSchema, type ActivitySummary } from '../../lib/api/schemas'
-import { activityQuery } from '../activities/queries'
+import { historySchema, profileSchema, submitSchema, type HistoryItem, type Status } from '../../lib/api/schemas'
 import { useSession } from '../auth/session-hooks'
 
 export type Evidence = { evidence_type: 'quiz'; evidence: string[] } | { evidence_type: 'doc'; evidence: string }
-export type Outcome = { before: number; total: number; earned: number; streak: number }
+export type Outcome = { status: Status; earned: number; total: number; streak: number; correct: number | null; questions: number | null }
 
 const fetchProfile = (signal?: AbortSignal) => request('/student/profile', profileSchema, { auth: true, signal })
+const fetchHistory = async (signal?: AbortSignal) =>
+  (await request('/student/submissions', historySchema, { auth: true, signal })).submissions
 
 export function useProfile() {
   const { session } = useSession()
@@ -18,55 +19,50 @@ export function useProfile() {
   })
 }
 
-/**
- * Submits once. The reply holds the new total, so points earned come from the profile just before.
- * If the connection drops, ask the server whether the submission arrived instead of guessing.
- */
-export async function submitActivity(slug: string, email: string, evidence: Evidence): Promise<Outcome> {
-  const path = encodeURIComponent(slug)
-  const before = await fetchProfile()
-  let after: { ecopoints: number; streak: number }
+/** Everything the student has submitted. Teachers decide at any time, so it is re-read whenever a page opens. */
+export function useHistory() {
+  const { session } = useSession()
+  return useQuery({
+    queryKey: ['history', session?.email],
+    queryFn: ({ signal }) => fetchHistory(signal),
+    enabled: session?.accountType === 'student',
+    staleTime: 0,
+  })
+}
+
+export const bySlug = (history: HistoryItem[] | undefined): ReadonlyMap<string, HistoryItem> =>
+  new Map(history?.map((item) => [item.slug, item]))
+
+/** Submits once. If the connection drops, ask the server whether it arrived instead of guessing. */
+export async function submitActivity(slug: string, evidence: Evidence): Promise<Outcome> {
   try {
-    after = await request(`/student/activity-submit/${path}`, submitSchema, { method: 'POST', body: evidence, auth: true })
+    const reply = await request(`/student/activity-submit/${encodeURIComponent(slug)}`, submitSchema, { method: 'POST', body: evidence, auth: true })
+    return {
+      status: reply.status, earned: reply.points_awarded, total: reply.ecopoints, streak: reply.streak,
+      correct: reply.correct ?? null, questions: reply.questions ?? null,
+    }
   } catch (error) {
     if (!(error instanceof ApiError) || !error.unreachable) throw error
-    const arrived = await request(`/activity/${path}`, activityDetailSchema(email)).then(
-      (activity) => activity.submitted,
+    const found = await fetchHistory().then(
+      (history) => history.find((item) => item.slug === slug && item.status !== 'rejected'),
       () => { throw new ApiError('The connection dropped, so we could not check whether this arrived. Try again. It can only count once.', 0) },
     )
-    if (!arrived) throw new ApiError('This did not reach the server. Nothing was lost, so try again.', 0)
-    after = await fetchProfile()
+    if (!found) throw new ApiError('This did not reach the server. Nothing was lost, so try again.', 0)
+    const profile = await fetchProfile()
+    return { status: found.status, earned: found.points_awarded, total: profile.ecopoints, streak: profile.streak, correct: null, questions: null }
   }
-  return { before: before.ecopoints, total: after.ecopoints, earned: after.ecopoints - before.ecopoints, streak: after.streak }
 }
 
 export const isDuplicate = (error: unknown) => error instanceof ApiError && /already submitted/i.test(error.message)
 
 export function useSubmit(slug: string) {
-  const { session } = useSession()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (evidence: Evidence) => submitActivity(slug, session?.email ?? '', evidence),
+    mutationFn: (evidence: Evidence) => submitActivity(slug, evidence),
     onSettled: (_outcome, error) => {
       if (error && !isDuplicate(error)) return
-      void client.invalidateQueries({ queryKey: ['profile'] })
+      for (const key of ['profile', 'history', 'leaderboard']) void client.invalidateQueries({ queryKey: [key] })
       void client.invalidateQueries({ queryKey: ['activity', slug] })
     },
-  })
-}
-
-/**
- * Which of these activities the student has finished. The backend has no history endpoint yet,
- * so this reads each activity's details. Replace with GET /student/submissions when it exists.
- */
-export function useFinished(activities: ActivitySummary[]) {
-  const { session } = useSession()
-  const student = session?.accountType === 'student'
-  return useQueries({
-    queries: activities.map(({ slug }) => ({ ...activityQuery(slug, session?.email), enabled: student, staleTime: 5 * 60_000 })),
-    combine: (results) => ({
-      checking: student && results.some((result) => result.isPending),
-      finished: new Set(activities.filter((_, i) => results[i]?.data?.submitted).map((activity) => activity.slug)),
-    }),
   })
 }

@@ -73,7 +73,7 @@ export const ActStop = memo(function ActStop({ done, onToggle }: { done: Readonl
           )
         })}
       </ul>
-      <p className="mt-4">For a real challenge you submit a link or a few lines as proof.</p>
+      <p className="mt-4">For a real challenge you send a link or a few lines as proof, and your teacher approves it.</p>
     </Stop>
   )
 })
@@ -125,7 +125,7 @@ export function GrowStop({ points, onChange }: { points: number; onChange: (poin
 const LAYERS = [
   { points: POINTS.lesson, title: 'Finish a lesson quiz', text: 'Any score earns this. You can take each quiz once, so read the lesson first.', style: 'bg-[#5F2D18]', pad: 'py-2' },
   { points: POINTS.lessonWithBonus, title: `Score ${POINTS.bonusThreshold}% or more`, text: 'The lesson points plus a bonus of 20 for knowing your stuff.', style: 'bg-soil-deep', pad: 'py-4' },
-  { points: POINTS.challenge, title: 'Complete a challenge', text: 'Doing something real is worth the most. One challenge equals five plain lessons.', style: 'bg-rock', pad: 'py-6' },
+  { points: POINTS.challenge, title: 'Complete a challenge', text: 'Doing something real is worth the most. You get the points when your teacher approves it.', style: 'bg-rock', pad: 'py-6' },
 ]
 
 export const DigStop = memo(function DigStop({ open, onOpen }: { open: number | null; onOpen: (layer: number | null) => void }) {

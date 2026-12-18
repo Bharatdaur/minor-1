@@ -16,3 +16,6 @@ Thumbs.db
 .idea/
 *.iml
 .vscode/
+
+# Local database and backend started by "npm run dev:local"
+backend/.local/

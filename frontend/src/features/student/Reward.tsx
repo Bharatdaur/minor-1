@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { IslandView } from '../../components/IslandView'
-import { levelFor, nextLevel } from '../progress/levels'
+import { levelFor, nextLevel, POINTS } from '../progress/levels'
 import type { Outcome } from './queries'
 
-/** Shown right after a submission: the island grows from the old total to the new one. */
-export function Reward({ outcome, detail }: { outcome: Outcome; detail: string }) {
-  const { before, total, earned, streak } = outcome
+function explain({ status, earned, correct, questions }: Outcome) {
+  if (status === 'pending') return `Your teacher will check it. You get ${POINTS.challenge} points when it is approved.`
+  const score = correct !== null && questions ? `You got ${correct} of ${questions} right. ` : ''
+  return score + (earned >= POINTS.lessonWithBonus
+    ? `That is ${POINTS.bonusThreshold}% or more, so you got the bonus.`
+    : `Scoring ${POINTS.bonusThreshold}% or more earns ${POINTS.lessonWithBonus}.`)
+}
+
+/** Shown right after a submission. If points were earned, the island grows from the old total to the new one. */
+export function Reward({ outcome }: { outcome: Outcome }) {
+  const { status, total, earned, streak } = outcome
+  const before = total - earned
   const [points, setPoints] = useState(before)
   const heading = useRef<HTMLHeadingElement>(null)
   const level = levelFor(total)
-  const levelUp = earned > 0 && level.id !== levelFor(before).id
+  const levelUp = level.id !== levelFor(before).id
   const next = nextLevel(total)
 
   useEffect(() => {
@@ -26,12 +35,14 @@ export function Reward({ outcome, detail }: { outcome: Outcome; detail: string }
         <IslandView points={points} onLive={(live) => { if (live) setTimeout(() => setPoints(total), 500) }} className="mx-auto w-full max-w-[min(38rem,48svh)] lg:max-w-152" />
         <div>
           <h1 ref={heading} tabIndex={-1} className="text-[clamp(2.25rem,5vw,3.75rem)] outline-none">
-            {levelUp ? `You are now ${/^[AEIOU]/.test(level.name) ? 'an' : 'a'} ${level.name}` : 'Your island just grew'}
+            {status === 'pending' ? 'Sent to your teacher'
+              : levelUp ? `You are now ${/^[AEIOU]/.test(level.name) ? 'an' : 'a'} ${level.name}`
+              : 'Your island just grew'}
           </h1>
           {earned > 0 && (
             <p className="mt-5 w-fit rounded-xl bg-marigold px-5 py-2 font-display text-4xl font-bold tabular-nums">+{earned} points</p>
           )}
-          <p className="mt-4 max-w-md text-lg">{earned > 0 ? detail : 'Your work is in. No points have been added yet.'}</p>
+          <p className="mt-4 max-w-md text-lg">{explain(outcome)}</p>
           <p className="mt-2 max-w-md text-lg">
             You have {total} Eco Points and an activity streak of {streak}.{' '}
             {next ? `${next.pointsToGo} more to reach ${next.level.name}.` : 'You are at the highest level.'}

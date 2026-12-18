@@ -177,7 +177,7 @@ export default function LandingPage() {
 
 const ROLES = [
   { who: 'Students', text: 'Take lessons, pass quizzes and complete challenges. Your island shows how far you have come.' },
-  { who: 'Teachers', text: 'Write lessons with quizzes, set real-world challenges and see what students submit.' },
+  { who: 'Teachers', text: 'Write lessons with quizzes, set real-world challenges and approve what students submit.' },
   { who: 'Schools', text: 'Create and manage accounts, with separate access for HR and student managers.' },
 ]
 

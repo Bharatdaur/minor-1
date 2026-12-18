@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Suspense, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { HOME, useSession } from '../features/auth/session-hooks'
-import { sessionStore } from '../lib/api/session'
+import { logout } from '../lib/api/client'
 
 export function Layout() {
   const { session, restoring } = useSession()
@@ -35,10 +35,15 @@ export function Layout() {
           <NavLink to="/activities" className="py-2 font-semibold underline-offset-8 hover:underline aria-[current=page]:underline">
             Activities
           </NavLink>
+          {session && (
+            <NavLink to="/leaderboard" className="py-2 font-semibold underline-offset-8 hover:underline aria-[current=page]:underline max-sm:hidden">
+              Leaderboard
+            </NavLink>
+          )}
           {session ? (
             <button
               className="py-2 font-semibold underline-offset-8 hover:underline"
-              onClick={() => { sessionStore.clear(); client.clear(); navigate('/') }}
+              onClick={() => { void logout(); client.clear(); navigate('/') }}
             >
               Log out
             </button>

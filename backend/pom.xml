@@ -25,6 +25,9 @@
     <properties>
         <java.version>21</java.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <!-- Newer JDKs need a newer Lombok, and no longer run annotation processors by default -->
+        <lombok.version>1.18.48</lombok.version>
+        <maven.compiler.proc>full</maven.compiler.proc>
     </properties>
 
     <dependencies>

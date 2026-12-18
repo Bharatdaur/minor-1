@@ -28,12 +28,20 @@ public class AuthCookieManager {
     }
 
     public void setRefreshCookie(HttpServletResponse response, String token) {
+        write(response, token, REFRESH_COOKIE_MAX_AGE);
+    }
+
+    public void clearRefreshCookie(HttpServletResponse response) {
+        write(response, "", Duration.ZERO);
+    }
+
+    private void write(HttpServletResponse response, String token, Duration maxAge) {
         ResponseCookie cookie = ResponseCookie.from(AuthHelper.REFRESH_COOKIE_NAME, token)
                 .httpOnly(true)
                 .secure(secure)
                 .sameSite(sameSite)
                 .path("/")
-                .maxAge(REFRESH_COOKIE_MAX_AGE)
+                .maxAge(maxAge)
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }

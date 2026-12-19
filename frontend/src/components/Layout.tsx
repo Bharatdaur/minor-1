@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Suspense, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { HOME, useSession } from '../features/auth/session-hooks'
+import { EcoAssistant } from '../features/assistant/EcoAssistant'
 import { logout } from '../lib/api/client'
 
 export function Layout() {
@@ -22,7 +23,7 @@ export function Layout() {
     <div className="relative flex min-h-dvh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-white focus:p-3">Skip to content</a>
       <header className={header}>
-        <nav aria-label="Main" className="wrap flex min-h-18 items-center gap-4 sm:gap-8">
+        <nav aria-label="Main" className="wrap flex min-h-18 flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-8">
           <Link to="/" className="mr-auto flex items-center gap-2 font-display text-xl font-bold tracking-tight">
             <img src="/favicon.svg" alt="" width={30} height={30} />
             <span className={home ? 'max-sm:sr-only' : ''}>EcoQuest</span>
@@ -40,6 +41,7 @@ export function Layout() {
               Leaderboard
             </NavLink>
           )}
+          <EcoAssistant />
           {session ? (
             <button
               className="py-2 font-semibold underline-offset-8 hover:underline"

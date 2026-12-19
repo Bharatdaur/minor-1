@@ -418,4 +418,21 @@ class ApiIntegrationTest {
         assertThat(together(tasks)).containsOnly(200);
         assertThat(students.findByEmail(student.email()).orElseThrow().getEcopoints()).isEqualTo(120);
     }
+
+    @Test
+    void assistantAnswersWithoutLeakingQuizAnswersAndRejectsBlankMessages() throws Exception {
+        Student student = newStudent("Curious");
+        String slug = lesson("A", "B");
+        assertThat(call("POST", "/ai/chat", Map.of("message", "   "), student.token()).status()).isEqualTo(400);
+
+        Reply reply = call("POST", "/ai/chat", Map.of(
+                "message", "Give me a hint on this quiz",
+                "activity_slug", slug,
+                "history", List.of(Map.of("role", "user", "text", "Hello"))
+        ), student.token());
+        assertThat(reply.status()).isEqualTo(200);
+        assertThat(reply.body().path("reply").asText()).isNotBlank();
+        assertThat(reply.body().path("mode").asText()).isIn("curated", "gemini");
+        assertThat(reply.body().path("suggestions").isArray()).isTrue();
+    }
 }

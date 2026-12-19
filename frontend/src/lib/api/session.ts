@@ -1,6 +1,6 @@
 export type AccountType = 'student' | 'teacher' | 'admin'
 export type AdminRole = 'admin' | 'hr' | 'student_manager'
-export type Session = { accountType: AccountType; email: string; scholarNo?: string; role?: AdminRole }
+export type Session = { accountType: AccountType; email: string; scholarNo?: string; role?: AdminRole; exp?: number }
 
 const STORAGE_KEY = 'ecoquest_account_type'
 const ACCOUNT_TYPES: readonly string[] = ['student', 'teacher', 'admin']
@@ -22,9 +22,10 @@ export function sessionFromToken(token: string): Session {
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0))
   const claims = JSON.parse(new TextDecoder().decode(bytes))
   if (typeof claims.email !== 'string') throw new Error('Malformed token')
-  if (claims.scholar_no) return { accountType: 'student', email: claims.email, scholarNo: claims.scholar_no }
-  if (claims.role) return { accountType: 'admin', email: claims.email, role: claims.role }
-  return { accountType: 'teacher', email: claims.email }
+  const exp = typeof claims.exp === 'number' ? claims.exp : undefined
+  if (claims.scholar_no) return { accountType: 'student', email: claims.email, scholarNo: claims.scholar_no, ...(exp !== undefined && { exp }) }
+  if (claims.role) return { accountType: 'admin', email: claims.email, role: claims.role, ...(exp !== undefined && { exp }) }
+  return { accountType: 'teacher', email: claims.email, ...(exp !== undefined && { exp }) }
 }
 
 // The access token lives in memory only. Storage holds just the account type, to know which refresh route to use.

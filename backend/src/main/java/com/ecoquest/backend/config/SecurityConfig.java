@@ -102,6 +102,9 @@ public class SecurityConfig {
                 // Public Activity APIs
                 .requestMatchers(HttpMethod.GET, "/activity", "/activity/**").permitAll()
 
+                // AI Learning Assistant (personalized when JWT is sent; topic help for guests too)
+                .requestMatchers(HttpMethod.POST, "/ai/chat").permitAll()
+
                 // Student protected endpoints
                 .requestMatchers(HttpMethod.GET, "/student/profile", "/student/submissions").hasRole("STUDENT")
                 .requestMatchers(HttpMethod.POST, "/student/activity-submit/**").hasRole("STUDENT")

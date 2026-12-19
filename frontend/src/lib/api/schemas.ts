@@ -75,3 +75,18 @@ export const historySchema = z.object({
   })),
 })
 export type HistoryItem = z.infer<typeof historySchema>['submissions'][number]
+
+export const chatSuggestionSchema = z.object({
+  slug: z.string(),
+  title: z.string(),
+  type: activityTypeSchema,
+  reason: z.string(),
+})
+export type ChatSuggestion = z.infer<typeof chatSuggestionSchema>
+
+export const chatResponseSchema = z.object({
+  reply: z.string(),
+  suggestions: z.array(chatSuggestionSchema),
+  mode: z.enum(['gemini', 'curated']),
+})
+export type ChatResponse = z.infer<typeof chatResponseSchema>

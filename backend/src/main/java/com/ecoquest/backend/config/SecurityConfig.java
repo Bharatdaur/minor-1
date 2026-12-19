@@ -35,16 +35,23 @@ import java.util.List;
  *       POST /student/login, GET /student/refresh
  *       POST /teacher/login, GET /teacher/refresh
  *       POST /admin/login,   GET /admin/refresh
+ *       POST /logout
  *       GET  /activity,      GET /activity/**
  *   - Student-only endpoints (ROLE_STUDENT):
  *       GET  /student/profile
+ *       GET  /student/submissions
  *       POST /student/activity-submit/**
  *   - Teacher-only endpoints (ROLE_TEACHER):
- *       POST /teacher/activity
+ *       GET  /teacher/activities
+ *       GET, POST, PUT, DELETE /teacher/activity
+ *       PATCH /teacher/submission/**
  *   - Admin RBAC endpoints:
  *       POST/PUT /admin/create-admin    -> ROLE_ADMIN or ROLE_HR
  *       POST/PUT /admin/create-teacher  -> ROLE_ADMIN or ROLE_HR
  *       POST/PUT /admin/create-student  -> ROLE_ADMIN or ROLE_STUDENT_MANAGER
+ *       GET /admin/admins, /admin/teachers, /admin/students -> same roles as the matching create-* route
+ *   - Any logged-in account:
+ *       GET /leaderboard
  */
 @Configuration
 @EnableWebSecurity
@@ -61,6 +68,8 @@ public class SecurityConfig {
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
+            // Spring's own /logout would answer before ours and leave the session alive
+            .logout(AbstractHttpConfigurer::disable)
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(ex -> ex
@@ -87,20 +96,23 @@ public class SecurityConfig {
                 .requestMatchers("/teacher/login", "/teacher/refresh").permitAll()
                 .requestMatchers("/admin/login", "/admin/refresh").permitAll()
 
+                // Ends whatever session the cookie stands for
+                .requestMatchers(HttpMethod.POST, "/logout").permitAll()
+
                 // Public Activity APIs
                 .requestMatchers(HttpMethod.GET, "/activity", "/activity/**").permitAll()
 
                 // Student protected endpoints
-                .requestMatchers(HttpMethod.GET, "/student/profile").hasRole("STUDENT")
+                .requestMatchers(HttpMethod.GET, "/student/profile", "/student/submissions").hasRole("STUDENT")
                 .requestMatchers(HttpMethod.POST, "/student/activity-submit/**").hasRole("STUDENT")
 
                 // Teacher protected endpoints
-                .requestMatchers(HttpMethod.POST, "/teacher/activity").hasRole("TEACHER")
+                .requestMatchers("/teacher/activities", "/teacher/activity/**", "/teacher/submission/**").hasRole("TEACHER")
 
                 // Admin RBAC endpoints
-                .requestMatchers("/admin/create-admin").hasAnyRole("ADMIN", "HR")
-                .requestMatchers("/admin/create-teacher").hasAnyRole("ADMIN", "HR")
-                .requestMatchers("/admin/create-student").hasAnyRole("ADMIN", "STUDENT_MANAGER")
+                .requestMatchers("/admin/create-admin", "/admin/admins").hasAnyRole("ADMIN", "HR")
+                .requestMatchers("/admin/create-teacher", "/admin/teachers").hasAnyRole("ADMIN", "HR")
+                .requestMatchers("/admin/create-student", "/admin/students").hasAnyRole("ADMIN", "STUDENT_MANAGER")
 
                 .anyRequest().authenticated()
             )

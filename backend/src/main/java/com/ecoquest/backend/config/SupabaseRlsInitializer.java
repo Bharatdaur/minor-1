@@ -28,7 +28,9 @@ public class SupabaseRlsInitializer {
             "public.admins",
             "public.students",
             "public.teachers",
-            "public.activities"
+            "public.activities",
+            "public.submissions",
+            "public.refresh_tokens"
     };
 
     @Bean
@@ -51,15 +53,15 @@ public class SupabaseRlsInitializer {
                         DO $$
                         BEGIN
                             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-                                REVOKE ALL ON TABLE public.admins, public.students, public.teachers, public.activities FROM anon;
+                                REVOKE ALL ON TABLE %1$s FROM anon;
                             END IF;
                             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-                                REVOKE ALL ON TABLE public.admins, public.students, public.teachers, public.activities FROM authenticated;
+                                REVOKE ALL ON TABLE %1$s FROM authenticated;
                             END IF;
                         END $$;
-                        """);
+                        """.formatted(String.join(", ", TABLES)));
                 }
-                log.info("SupabaseRlsInitializer: RLS enabled and public PostgREST grants revoked on admins, students, teachers, activities.");
+                log.info("SupabaseRlsInitializer: RLS enabled and public PostgREST grants revoked on {}.", String.join(", ", TABLES));
             } catch (Exception ex) {
                 log.warn("SupabaseRlsInitializer: Could not apply RLS rules: {}", ex.getMessage());
             }

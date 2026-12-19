@@ -26,3 +26,9 @@ services:
         value: "true"
       - key: COOKIE_SAME_SITE
         value: "None"
+      - key: SEED_DEMO_ACCOUNTS
+        value: "false"
+      - key: FIRST_ADMIN_EMAIL
+        sync: false
+      - key: FIRST_ADMIN_PASSWORD
+        sync: false

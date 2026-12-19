@@ -22,7 +22,7 @@ import org.hibernate.type.SqlTypes;
  *   - description  : short description
  *   - content      : full activity content / instructions
  *   - quiz         : JSONB – quiz structure (optional; null for Challange type)
- *   - evidences    : JSONB – array of Evidence objects
+ *   - evidences    : JSONB – what a challenge asks students to submit (student work lives in "submissions")
  *   - slug         : unique URL-friendly identifier
  *   - submissions  : integer count of student submissions
  *

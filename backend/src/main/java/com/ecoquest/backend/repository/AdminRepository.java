@@ -2,7 +2,11 @@ package com.ecoquest.backend.repository;
 
 import com.ecoquest.backend.entity.Admin;
 import com.ecoquest.backend.entity.AdminRole;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -37,6 +41,13 @@ public interface AdminRepository extends JpaRepository<Admin, String> {
      * @return true if an admin with this email exists
      */
     boolean existsByEmail(String email);
+
+    @Query("""
+            SELECT a FROM Admin a
+            WHERE LOWER(a.name) LIKE :pattern ESCAPE '!' OR LOWER(a.email) LIKE :pattern ESCAPE '!'
+            ORDER BY a.name ASC, a.email ASC
+            """)
+    Page<Admin> search(@Param("pattern") String pattern, Pageable pageable);
 
     /**
      * Find all admins with a specific role.

@@ -10,6 +10,7 @@ import com.ecoquest.backend.repository.TeacherRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,8 +18,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 /**
  * DataSeeder – Inserts test accounts into Supabase for Phase 3 endpoint testing.
  *
- * IMPORTANT: This seeder is for DEVELOPMENT and TESTING only.
- * Remove or disable this class before deploying to production.
+ * IMPORTANT: This seeder is for DEVELOPMENT and TESTING only. Its passwords are public.
+ * It runs only when SEED_DEMO_ACCOUNTS=true, and is off by default.
  *
  * Test accounts created:
  *   Student  : student@test.com / Test@1234
@@ -31,6 +32,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  * Only inserts if the account does not already exist (safe to restart).
  */
 @Configuration
+@ConditionalOnProperty(name = "app.seed-demo-accounts", havingValue = "true")
 @RequiredArgsConstructor
 @Slf4j
 public class DataSeeder {

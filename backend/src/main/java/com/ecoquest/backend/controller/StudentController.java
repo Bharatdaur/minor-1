@@ -56,4 +56,9 @@ public class StudentController {
             Authentication authentication) {
         return studentService.submitActivity(authentication.getName(), activitySlug, request);
     }
+
+    @GetMapping("/submissions")
+    public ResponseEntity<Map<String, Object>> getSubmissions(Authentication authentication) {
+        return studentService.getSubmissions(authentication.getName());
+    }
 }

@@ -78,4 +78,19 @@ public class AdminController {
     public ResponseEntity<Map<String, Object>> updateStudent(@RequestBody StudentAccountRequest request) {
         return adminService.updateStudent(request);
     }
+
+    @GetMapping("/students")
+    public ResponseEntity<Map<String, Object>> listStudents(@RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page) {
+        return adminService.listStudents(q, page);
+    }
+
+    @GetMapping("/teachers")
+    public ResponseEntity<Map<String, Object>> listTeachers(@RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page) {
+        return adminService.listTeachers(q, page);
+    }
+
+    @GetMapping("/admins")
+    public ResponseEntity<Map<String, Object>> listAdmins(@RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page) {
+        return adminService.listAdmins(q, page);
+    }
 }
